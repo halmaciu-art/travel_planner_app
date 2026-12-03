@@ -3,6 +3,13 @@
 An ASP.NET Core MVC travel planner with SQLite, Google Maps, and PDF reports.
 A separate React and TypeScript Vite starter remains in the repository.
 
+## Project page
+
+The static landing page lives in `docs/`. To publish it, set the repository's
+**Settings > Pages > Build and deployment > Source** to **GitHub Actions**, then
+push to `main` or run the **Deploy project page** workflow. The page is an
+introduction, not a hosted version of the ASP.NET Core application.
+
 ## Getting started
 
 Install the .NET 10 SDK, then run:
