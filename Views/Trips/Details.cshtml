@@ -1,0 +1,158 @@
+@model TripPlannerApp.Models.Trip
+@using System.Globalization
+@using System.Linq
+@{
+    Layout = null;
+    var hotelTotal = Model.HotelSelection?.TotalHotelCost ?? 0m;
+    var carTotal = Model.CarRental?.TotalCarCost ?? 0m;
+    var activityTotal = Model.ItineraryItems.Sum(item => item.EstimatedCost);
+    var total = Model.TotalCost;
+    var hotelPercent = total > 0 ? hotelTotal / total * 100m : 0m;
+    var carPercent = total > 0 ? carTotal / total * 100m : 0m;
+    var activityPercent = total > 0 ? activityTotal / total * 100m : 0m;
+    var hotelWidth = hotelPercent.ToString("0.####", CultureInfo.InvariantCulture);
+    var carWidth = carPercent.ToString("0.####", CultureInfo.InvariantCulture);
+    var activityWidth = activityPercent.ToString("0.####", CultureInfo.InvariantCulture);
+}
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>@Model.Destination - Trip Planner</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/css/bootstrap.min.css" rel="stylesheet" />
+</head>
+<body class="bg-body-tertiary">
+    <main class="container py-4 py-lg-5">
+        <header class="card shadow-sm mb-4">
+            <div class="card-body p-4 d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3">
+                <div>
+                    <p class="text-uppercase text-body-secondary small fw-semibold mb-1">Trip summary</p>
+                    <h1 class="h2 mb-2">@Model.Destination</h1>
+                    <p class="text-body-secondary mb-0">
+                        @Model.StartDate.ToString("dd MMM yyyy") &ndash; @Model.EndDate.ToString("dd MMM yyyy")
+                    </p>
+                </div>
+                <div class="text-md-end">
+                    <p class="text-body-secondary mb-1">Grand total</p>
+                    <p class="h3 mb-3">@Model.Currency @total.ToString("N2")</p>
+                    <a class="btn btn-primary" href="/Reports/TripPdf/@Model.Id">Download PDF Report</a>
+                </div>
+            </div>
+        </header>
+
+        <div class="row g-4 mb-4">
+            <section class="col-md-6" aria-labelledby="hotel-heading">
+                <div class="card shadow-sm h-100">
+                    <div class="card-body p-4">
+                        <h2 id="hotel-heading" class="h5 mb-3">Hotel</h2>
+                        @if (Model.HotelSelection is { } hotel)
+                        {
+                            <h3 class="h6">@hotel.Name</h3>
+                            <p class="text-body-secondary">@hotel.Address</p>
+                            <dl class="row mb-0">
+                                <dt class="col-7 fw-normal text-body-secondary">Nightly rate</dt>
+                                <dd class="col-5 text-end">@Model.Currency @hotel.NightlyRate.ToString("N2")</dd>
+                                <dt class="col-7 fw-normal text-body-secondary">Nights</dt>
+                                <dd class="col-5 text-end">@hotel.Nights</dd>
+                                <dt class="col-7">Hotel total</dt>
+                                <dd class="col-5 text-end fw-semibold">@Model.Currency @hotelTotal.ToString("N2")</dd>
+                            </dl>
+                        }
+                        else
+                        {
+                            <p class="text-body-secondary mb-0">No hotel selected.</p>
+                        }
+                    </div>
+                </div>
+            </section>
+            <section class="col-md-6" aria-labelledby="car-heading">
+                <div class="card shadow-sm h-100">
+                    <div class="card-body p-4">
+                        <h2 id="car-heading" class="h5 mb-3">Car rental</h2>
+                        @if (Model.CarRental is { } car)
+                        {
+                            <h3 class="h6">@car.AgencyName</h3>
+                            <p class="text-body-secondary">@car.VehicleCategory</p>
+                            <dl class="row mb-0">
+                                <dt class="col-7 fw-normal text-body-secondary">Daily rate</dt>
+                                <dd class="col-5 text-end">@Model.Currency @car.DailyRate.ToString("N2")</dd>
+                                <dt class="col-7 fw-normal text-body-secondary">Rental days</dt>
+                                <dd class="col-5 text-end">@car.RentalDays</dd>
+                                <dt class="col-7">Car total</dt>
+                                <dd class="col-5 text-end fw-semibold">@Model.Currency @carTotal.ToString("N2")</dd>
+                            </dl>
+                        }
+                        else
+                        {
+                            <p class="text-body-secondary mb-0">No car rental selected.</p>
+                        }
+                    </div>
+                </div>
+            </section>
+        </div>
+
+        <section class="card shadow-sm mb-4" aria-labelledby="itinerary-heading">
+            <div class="card-body p-4">
+                <h2 id="itinerary-heading" class="h5 mb-3">Itinerary</h2>
+                @if (Model.ItineraryItems.Count == 0)
+                {
+                    <p class="text-body-secondary mb-0">No itinerary places added.</p>
+                }
+                else
+                {
+                    <div class="table-responsive">
+                        <table class="table table-striped align-middle mb-0">
+                            <thead>
+                                <tr>
+                                    <th scope="col">Date</th>
+                                    <th scope="col">Place</th>
+                                    <th scope="col">Category</th>
+                                    <th scope="col" class="text-end">Estimated cost</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var item in Model.ItineraryItems.OrderBy(item => item.PlannedDate))
+                                {
+                                    <tr>
+                                        <td>@item.PlannedDate.ToString("dd MMM yyyy")</td>
+                                        <td>@item.PlaceName</td>
+                                        <td>@item.Category</td>
+                                        <td class="text-end">@Model.Currency @item.EstimatedCost.ToString("N2")</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+            </div>
+        </section>
+
+        <section class="card shadow-sm" aria-labelledby="breakdown-heading">
+            <div class="card-body p-4">
+                <h2 id="breakdown-heading" class="h5 mb-3">Cost breakdown</h2>
+                <div class="progress-stacked mb-3" aria-label="Cost breakdown">
+                    <div class="progress" role="progressbar" aria-label="Hotel" aria-valuenow="@hotelWidth" aria-valuemin="0" aria-valuemax="100" style="width: @(hotelWidth)%">
+                        <div class="progress-bar bg-primary"></div>
+                    </div>
+                    <div class="progress" role="progressbar" aria-label="Car rental" aria-valuenow="@carWidth" aria-valuemin="0" aria-valuemax="100" style="width: @(carWidth)%">
+                        <div class="progress-bar bg-success"></div>
+                    </div>
+                    <div class="progress" role="progressbar" aria-label="Activities" aria-valuenow="@activityWidth" aria-valuemin="0" aria-valuemax="100" style="width: @(activityWidth)%">
+                        <div class="progress-bar bg-warning"></div>
+                    </div>
+                </div>
+                <div class="row g-2">
+                    <div class="col-md-4"><span class="badge text-bg-primary me-1">Hotel</span> @Model.Currency @hotelTotal.ToString("N2") (@hotelPercent.ToString("N1")%)</div>
+                    <div class="col-md-4"><span class="badge text-bg-success me-1">Car</span> @Model.Currency @carTotal.ToString("N2") (@carPercent.ToString("N1")%)</div>
+                    <div class="col-md-4"><span class="badge text-bg-warning me-1">Activities</span> @Model.Currency @activityTotal.ToString("N2") (@activityPercent.ToString("N1")%)</div>
+                </div>
+                @if (total == 0)
+                {
+                    <p class="text-body-secondary small mb-0 mt-3">No costs have been added yet.</p>
+                }
+            </div>
+        </section>
+    </main>
+</body>
+</html>

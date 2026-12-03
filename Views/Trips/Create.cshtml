@@ -1,0 +1,474 @@
+@{
+    Layout = null;
+}
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Build a trip - Trip Planner</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/css/bootstrap.min.css" rel="stylesheet" />
+    <style>
+        #map { min-height: 60vh; }
+        .builder-footer { position: sticky; bottom: 0; z-index: 1; }
+        @@media (min-width: 992px) {
+            .workspace { height: calc(100vh - 5rem); }
+            .map-column, .builder-column { height: 100%; }
+            .builder-scroll { overflow-y: auto; }
+        }
+    </style>
+</head>
+<body class="bg-body-tertiary">
+    <main class="container-fluid py-3 px-lg-4">
+        <h1 class="h3 mb-3">Build your trip</h1>
+        <div class="row g-3 workspace">
+            <section class="col-lg-7 map-column d-flex flex-column" aria-label="Find places">
+                <form id="searchForm" class="d-flex gap-2 mb-2">
+                    <label class="visually-hidden" for="searchQuery">Search destination</label>
+                    <input id="searchQuery" class="form-control" placeholder="Search a destination" required />
+                    <button id="searchButton" class="btn btn-primary" type="submit" disabled>Search</button>
+                </form>
+                <div class="btn-group mb-2" role="group" aria-label="Search category">
+                    <button class="btn btn-outline-primary active" type="button" data-category="Hotels" aria-pressed="true">Hotels</button>
+                    <button class="btn btn-outline-primary" type="button" data-category="Car Rental" aria-pressed="false">Car Rental</button>
+                    <button class="btn btn-outline-primary" type="button" data-category="Attractions" aria-pressed="false">Attractions</button>
+                </div>
+                <p id="mapStatus" class="small text-body-secondary mb-2" role="status">Loading map...</p>
+                <div id="map" class="flex-grow-1 rounded border bg-body-secondary" aria-label="Map of search results"></div>
+            </section>
+
+            <section class="col-lg-5 builder-column" aria-label="Trip cost builder">
+                <form id="tripForm" class="card h-100" novalidate>
+                    <div class="card-body builder-scroll">
+                        <h2 class="h4">Trip Cost Builder</h2>
+                        <div id="saveMessage" class="alert alert-danger d-none" role="alert"></div>
+
+                        <div class="mb-3">
+                            <label for="destination" class="form-label">Destination</label>
+                            <input id="destination" class="form-control" required />
+                        </div>
+                        <div class="row g-2 mb-3">
+                            <div class="col-sm-6">
+                                <label for="startDate" class="form-label">Start date</label>
+                                <input id="startDate" class="form-control" type="date" min="0001-01-01" max="9999-12-31" required />
+                            </div>
+                            <div class="col-sm-6">
+                                <label for="endDate" class="form-label">End date</label>
+                                <input id="endDate" class="form-control" type="date" min="0001-01-01" max="9999-12-31" required />
+                            </div>
+                        </div>
+                        <p class="small text-body-secondary">Nights: <strong id="nights">0</strong></p>
+
+                        <hr />
+                        <h3 class="h5">Selected hotel</h3>
+                        <p id="hotelName" class="text-body-secondary">Choose a hotel from a map marker.</p>
+                        <div class="mb-3">
+                            <label for="nightlyRate" class="form-label">Nightly rate (EUR)</label>
+                            <input id="nightlyRate" class="form-control" type="number" min="0" step="0.01" value="0" required />
+                        </div>
+
+                        <hr />
+                        <div class="d-flex justify-content-between align-items-center">
+                            <h3 class="h5">Car rental <span class="small text-body-secondary">(optional)</span></h3>
+                            <button id="removeCar" class="btn btn-sm btn-outline-secondary d-none" type="button">Remove</button>
+                        </div>
+                        <p id="carName" class="text-body-secondary">Choose an agency from a map marker.</p>
+                        <div id="carFields" class="d-none">
+                            <div class="mb-2">
+                                <label for="vehicleCategory" class="form-label">Vehicle category</label>
+                                <input id="vehicleCategory" class="form-control" disabled />
+                            </div>
+                            <div class="row g-2 mb-3">
+                                <div class="col-sm-6">
+                                    <label for="dailyRate" class="form-label">Daily rate (EUR)</label>
+                                    <input id="dailyRate" class="form-control" type="number" min="0" step="0.01" value="0" disabled />
+                                </div>
+                                <div class="col-sm-6">
+                                    <label for="rentalDays" class="form-label">Rental days</label>
+                                    <input id="rentalDays" class="form-control" type="number" min="0" max="2147483647" step="1" value="0" disabled />
+                                </div>
+                            </div>
+                        </div>
+
+                        <hr />
+                        <h3 class="h5">Itinerary places</h3>
+                        <p id="emptyItinerary" class="text-body-secondary">Add places from map markers.</p>
+                        <div id="itineraryList"></div>
+                    </div>
+                    <div class="card-footer bg-body builder-footer">
+                        <div class="d-flex justify-content-between"><span>Hotel</span><span id="hotelSubtotal">EUR 0.00 (0%)</span></div>
+                        <div class="d-flex justify-content-between"><span>Car rental</span><span id="carSubtotal">EUR 0.00 (0%)</span></div>
+                        <div class="d-flex justify-content-between"><span>Itinerary</span><span id="itinerarySubtotal">EUR 0.00 (0%)</span></div>
+                        <div class="d-flex justify-content-between fw-bold mt-2"><span>Total</span><span id="totalCost">EUR 0.00</span></div>
+                        <p id="costError" class="text-danger small mb-0 d-none" role="alert"></p>
+                        <button id="saveButton" class="btn btn-success w-100 mt-3" type="submit">Save Trip</button>
+                    </div>
+                </form>
+            </section>
+        </div>
+    </main>
+
+    <script>
+        (() => {
+            const byId = (id) => document.getElementById(id);
+            const searchForm = byId('searchForm');
+            const tripForm = byId('tripForm');
+            const startDate = byId('startDate');
+            const endDate = byId('endDate');
+            const rentalDays = byId('rentalDays');
+            const itineraryList = byId('itineraryList');
+            const categoryButtons = [...document.querySelectorAll('[data-category]')];
+            const itinerary = [];
+            let category = 'Hotels';
+            let map;
+            let infoWindow;
+            let markers = [];
+            let hotel = null;
+            let car = null;
+            let rentalDaysEdited = false;
+            let lastSearch = '';
+            let activeSearch;
+            let mapsAuthFailed = false;
+
+            function setMapStatus(message, isError = false) {
+                const status = byId('mapStatus');
+                status.textContent = message;
+                status.classList.toggle('text-danger', isError);
+                status.classList.toggle('text-body-secondary', !isError);
+            }
+
+            function showSaveError(message) {
+                const alert = byId('saveMessage');
+                alert.textContent = message;
+                alert.classList.toggle('d-none', !message);
+            }
+
+            function dayNumber(value) {
+                if (!value) return null;
+                return Date.parse(`${value}T00:00:00Z`) / 86400000;
+            }
+
+            function updateDates() {
+                const start = dayNumber(startDate.value);
+                const end = dayNumber(endDate.value);
+                const invalidRange = start !== null && end !== null && end < start;
+                endDate.setCustomValidity(invalidRange ? 'End date must be on or after the start date.' : '');
+                const nights = start !== null && end !== null && !invalidRange ? end - start : 0;
+                byId('nights').textContent = nights;
+                if (car && !rentalDaysEdited) rentalDays.value = nights;
+                updateTotals();
+            }
+
+            function cents(input) {
+                const match = input.value.match(/^(\d+)(?:\.(\d{1,2}))?$/);
+                if (!match) return null;
+                const amount = Number(match[1]) * 100 + Number((match[2] || '').padEnd(2, '0'));
+                return Number.isSafeInteger(amount) && Math.round(Number(input.value) * 100) === amount ? amount : null;
+            }
+
+            function updateTotals() {
+                const hotelRate = cents(byId('nightlyRate'));
+                const carRate = car ? cents(byId('dailyRate')) : 0;
+                const days = car ? Number(rentalDays.value) : 0;
+                const itemCosts = itinerary.map((item) => cents(item.costInput));
+                const validDays = !car || (rentalDays.value !== '' && Number.isSafeInteger(days) && days >= 0 && days <= 2147483647);
+                const valid = hotelRate !== null && carRate !== null && validDays && itemCosts.every((cost) => cost !== null);
+                const hotelTotal = valid && hotel ? hotelRate * Number(byId('nights').textContent) : 0;
+                const carTotal = valid ? carRate * days : 0;
+                const itemTotal = valid ? itemCosts.reduce((sum, cost) => sum + cost, 0) : 0;
+                const total = hotelTotal + carTotal + itemTotal;
+                const safe = valid && [hotelTotal, carTotal, itemTotal, total].every(Number.isSafeInteger);
+                const error = byId('costError');
+                error.textContent = safe ? '' : 'Enter non-negative amounts with at most two decimal places and a valid number of days.';
+                error.classList.toggle('d-none', safe);
+                const format = (amount) => `EUR ${Math.floor(amount / 100)}.${String(amount % 100).padStart(2, '0')}`;
+                const subtotal = (amount) => `${format(amount)} (${total ? (amount / total * 100).toFixed(1) : '0'}%)`;
+                byId('hotelSubtotal').textContent = safe ? subtotal(hotelTotal) : '—';
+                byId('carSubtotal').textContent = safe ? subtotal(carTotal) : '—';
+                byId('itinerarySubtotal').textContent = safe ? subtotal(itemTotal) : '—';
+                byId('totalCost').textContent = safe ? format(total) : '—';
+                return safe;
+            }
+
+            function addItinerary(place) {
+                const item = { place, costInput: null, dateInput: null };
+                const row = document.createElement('div');
+                row.className = 'border rounded p-2 mb-2';
+                const heading = document.createElement('div');
+                heading.className = 'd-flex justify-content-between align-items-center gap-2';
+                const name = document.createElement('strong');
+                name.textContent = place.displayName.text;
+                const remove = document.createElement('button');
+                remove.type = 'button';
+                remove.className = 'btn btn-sm btn-outline-secondary';
+                remove.textContent = 'Remove';
+                heading.append(name, remove);
+
+                const dateLabel = document.createElement('label');
+                dateLabel.className = 'form-label mt-2';
+                dateLabel.textContent = 'Planned date';
+                const date = document.createElement('input');
+                date.type = 'date';
+                date.className = 'form-control';
+                date.min = '0001-01-01';
+                date.max = '9999-12-31';
+                date.value = startDate.value;
+                date.required = true;
+                dateLabel.append(date);
+
+                const costLabel = document.createElement('label');
+                costLabel.className = 'form-label mt-2';
+                costLabel.textContent = 'Estimated cost (EUR)';
+                const cost = document.createElement('input');
+                cost.type = 'number';
+                cost.className = 'form-control';
+                cost.min = '0';
+                cost.step = '0.01';
+                cost.value = '0';
+                cost.required = true;
+                costLabel.append(cost);
+
+                item.costInput = cost;
+                item.dateInput = date;
+                itinerary.push(item);
+                row.append(heading, dateLabel, costLabel);
+                itineraryList.append(row);
+                byId('emptyItinerary').classList.add('d-none');
+                cost.addEventListener('input', updateTotals);
+                remove.addEventListener('click', () => {
+                    itinerary.splice(itinerary.indexOf(item), 1);
+                    row.remove();
+                    byId('emptyItinerary').classList.toggle('d-none', itinerary.length > 0);
+                    updateTotals();
+                });
+                updateTotals();
+            }
+
+            function selectPlace(place, kind) {
+                if (kind === 'hotel') {
+                    if (!place.id || !place.formattedAddress) {
+                        setMapStatus('This hotel has no place ID or address. Choose another hotel.', true);
+                        return;
+                    }
+                    hotel = place;
+                    byId('hotelName').textContent = `${place.displayName.text} — ${place.formattedAddress}`;
+                } else if (kind === 'car') {
+                    car = place;
+                    byId('carName').textContent = place.displayName.text;
+                    byId('carFields').classList.remove('d-none');
+                    byId('removeCar').classList.remove('d-none');
+                    for (const id of ['vehicleCategory', 'dailyRate', 'rentalDays']) {
+                        byId(id).disabled = false;
+                        byId(id).required = true;
+                    }
+                    rentalDaysEdited = false;
+                    rentalDays.value = byId('nights').textContent;
+                } else {
+                    addItinerary(place);
+                }
+                infoWindow.close();
+                setMapStatus(`${place.displayName.text} added to your trip.`);
+                updateTotals();
+            }
+
+            function showPlace(marker, place) {
+                const content = document.createElement('div');
+                const title = document.createElement('strong');
+                title.textContent = place.displayName.text;
+                const address = document.createElement('p');
+                address.textContent = place.formattedAddress || 'Address unavailable';
+                content.append(title, address);
+                for (const [label, kind] of [['Set as hotel', 'hotel'], ['Set as car rental', 'car'], ['Add to itinerary', 'itinerary']]) {
+                    const button = document.createElement('button');
+                    button.type = 'button';
+                    button.className = 'btn btn-sm btn-outline-primary me-1 mb-1';
+                    button.textContent = label;
+                    button.addEventListener('click', () => selectPlace(place, kind));
+                    content.append(button);
+                }
+                infoWindow.setContent(content);
+                infoWindow.open({ map, anchor: marker });
+            }
+
+            async function responseError(response) {
+                const data = await response.json().catch(() => null);
+                if (data?.errors) return Object.values(data.errors).flat().join(' ');
+                return data?.error || data?.detail || data?.title || `Request failed (${response.status}).`;
+            }
+
+            async function loadMap() {
+                try {
+                    const response = await fetch('/api/maps/config');
+                    if (!response.ok) throw new Error(await responseError(response));
+                    const config = await response.json();
+                    if (!config.browserKey) throw new Error('Google Maps browser key is missing.');
+                    window.gm_authFailure = () => {
+                        mapsAuthFailed = true;
+                        byId('searchButton').disabled = true;
+                        setMapStatus('Google Maps authentication failed. Check the browser key and its restrictions.', true);
+                    };
+                    window.initTripPlannerMap = () => {
+                        if (mapsAuthFailed) return;
+                        map = new google.maps.Map(byId('map'), { center: { lat: 20, lng: 0 }, zoom: 2 });
+                        infoWindow = new google.maps.InfoWindow();
+                        byId('searchButton').disabled = false;
+                        setMapStatus('Choose a category and search for a destination.');
+                    };
+                    const script = document.createElement('script');
+                    script.src = `https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(config.browserKey)}&loading=async&callback=initTripPlannerMap`;
+                    script.async = true;
+                    script.onerror = () => setMapStatus('Could not load Google Maps. Check your connection and browser key.', true);
+                    document.head.append(script);
+                } catch (error) {
+                    setMapStatus(error.message || 'Could not load Google Maps.', true);
+                }
+            }
+
+            categoryButtons.forEach((button) => button.addEventListener('click', () => {
+                if (activeSearch) activeSearch.abort();
+                category = button.dataset.category;
+                categoryButtons.forEach((item) => {
+                    const active = item === button;
+                    item.classList.toggle('active', active);
+                    item.setAttribute('aria-pressed', String(active));
+                });
+                if (map) setMapStatus('Category selected. Search to update the map.');
+            }));
+
+            searchForm.addEventListener('submit', async (event) => {
+                event.preventDefault();
+                if (!map || !searchForm.reportValidity()) return;
+                const destination = byId('searchQuery').value.trim();
+                if (!destination) {
+                    setMapStatus('Enter a destination to search.', true);
+                    return;
+                }
+                if (!byId('destination').value.trim()) byId('destination').value = destination;
+                if (activeSearch) activeSearch.abort();
+                const controller = new AbortController();
+                activeSearch = controller;
+                const params = new URLSearchParams({ query: `${category} in ${destination}` });
+                if (lastSearch === destination.toLowerCase()) {
+                    const center = map.getCenter();
+                    params.set('lat', center.lat());
+                    params.set('lng', center.lng());
+                }
+                setMapStatus('Searching places...');
+                try {
+                    const response = await fetch(`/api/maps/search?${params}`, { signal: controller.signal });
+                    if (!response.ok) throw new Error(await responseError(response));
+                    const places = await response.json();
+                    markers.forEach((marker) => marker.setMap(null));
+                    markers = [];
+                    infoWindow.close();
+                    const bounds = new google.maps.LatLngBounds();
+                    for (const place of places) {
+                        const location = place.location;
+                        if (!place.displayName?.text || !location || !Number.isFinite(location.latitude) || !Number.isFinite(location.longitude)) continue;
+                        const position = { lat: location.latitude, lng: location.longitude };
+                        const marker = new google.maps.Marker({ map, position, title: place.displayName.text });
+                        marker.addListener('click', () => showPlace(marker, place));
+                        markers.push(marker);
+                        bounds.extend(position);
+                    }
+                    lastSearch = destination.toLowerCase();
+                    if (markers.length) map.fitBounds(bounds);
+                    setMapStatus(markers.length ? `${markers.length} places found. Click a marker to add it to your trip.` : 'No places with map locations were found.');
+                } catch (error) {
+                    if (error.name !== 'AbortError') setMapStatus(error.message || 'Place search failed.', true);
+                } finally {
+                    if (activeSearch === controller) activeSearch = null;
+                }
+            });
+
+            startDate.addEventListener('input', updateDates);
+            endDate.addEventListener('input', updateDates);
+            byId('nightlyRate').addEventListener('input', updateTotals);
+            byId('dailyRate').addEventListener('input', updateTotals);
+            rentalDays.addEventListener('input', () => {
+                rentalDaysEdited = true;
+                updateTotals();
+            });
+            byId('removeCar').addEventListener('click', () => {
+                car = null;
+                byId('carName').textContent = 'Choose an agency from a map marker.';
+                byId('carFields').classList.add('d-none');
+                byId('removeCar').classList.add('d-none');
+                for (const id of ['vehicleCategory', 'dailyRate', 'rentalDays']) {
+                    byId(id).required = false;
+                    byId(id).disabled = true;
+                }
+                updateTotals();
+            });
+
+            tripForm.addEventListener('submit', async (event) => {
+                event.preventDefault();
+                showSaveError('');
+                updateDates();
+                if (!tripForm.reportValidity()) return;
+                if (!byId('destination').value.trim()) return showSaveError('Enter a destination.');
+                if (!hotel) return showSaveError('Choose a hotel from the map before saving.');
+                if (car && !byId('vehicleCategory').value.trim()) return showSaveError('Enter a vehicle category.');
+                if (!updateTotals()) return showSaveError('Check the cost and rental day inputs.');
+
+                const payload = {
+                    trip: {
+                        destination: byId('destination').value.trim(),
+                        startDate: startDate.value,
+                        endDate: endDate.value,
+                        currency: 'EUR'
+                    },
+                    hotelSelection: {
+                        googlePlaceId: hotel.id,
+                        name: hotel.displayName.text,
+                        address: hotel.formattedAddress,
+                        priceLevel: hotel.priceLevel || null,
+                        nightlyRate: Number(byId('nightlyRate').value),
+                        nights: Number(byId('nights').textContent)
+                    },
+                    carRental: car ? {
+                        agencyName: car.displayName.text,
+                        vehicleCategory: byId('vehicleCategory').value.trim(),
+                        dailyRate: Number(byId('dailyRate').value),
+                        rentalDays: Number(rentalDays.value)
+                    } : null,
+                    itineraryItems: itinerary.map((item) => ({
+                        googlePlaceId: item.place.id || null,
+                        placeName: item.place.displayName.text,
+                        category: 'Attraction',
+                        plannedDate: item.dateInput.value,
+                        estimatedCost: Number(item.costInput.value)
+                    }))
+                };
+                const button = byId('saveButton');
+                button.disabled = true;
+                let saved = false;
+                try {
+                    const response = await fetch('/Trips/Create', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(payload)
+                    });
+                    if (!response.ok) throw new Error(await responseError(response));
+                    saved = true;
+                    const result = await response.json();
+                    if (typeof result.redirectUrl !== 'string' || !result.redirectUrl.startsWith('/') ||
+                        new URL(result.redirectUrl, window.location.origin).origin !== window.location.origin) {
+                        throw new Error('Trip was saved, but the server did not return a valid details URL.');
+                    }
+                    window.location.assign(result.redirectUrl);
+                } catch (error) {
+                    showSaveError(saved
+                        ? 'Trip was saved, but the details page could not be opened. Check your saved trips.'
+                        : (error.message || 'Could not confirm the save. Check your saved trips before retrying.'));
+                } finally {
+                    button.disabled = saved;
+                }
+            });
+
+            updateTotals();
+            loadMap();
+        })();
+    </script>
+</body>
+</html>
